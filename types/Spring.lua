@@ -17,15 +17,15 @@
 -- Engine types (temporary -- will move to recoil-lua-library when eco branch merges)
 ---@class ResourceData
 ---@field resourceType ResourceName
----@field current number
----@field storage number
----@field pull number
----@field income number
----@field expense number
----@field shareSlider number
+---@field current number Engine-owned snapshot; read-only to Lua
+---@field storage number Engine-owned snapshot; read-only to Lua
+---@field pull number Engine-owned snapshot; read-only to Lua
+---@field income number Engine-owned snapshot; read-only to Lua
+---@field expense number Engine-owned snapshot; read-only to Lua
+---@field shareSlider number Engine stores, Lua interprets
 ---@field sent number
 ---@field received number
----@field excess number
+---@field excess number In ProcessEconomy input: accumulated overflow pool to redistribute (engine zeroes it after the callin). In GetTeamResourceData: last tick's wasted amount
 
 ---@class TeamResourceData
 ---@field allyTeam number
@@ -33,7 +33,6 @@
 ---@field metal ResourceData
 ---@field energy ResourceData
 
--- TODO: delete when recoil-lua-library publishes TeamData types
 ---@class TeamData
 ---@field id number
 ---@field name string
@@ -65,4 +64,19 @@
 ---@class ObjectRenderingTable
 ---@field ActivateMaterial fun(objectID: integer, lod: integer)
 ---@field DeactivateMaterial fun(objectID: integer, lod: integer)
+
+---@class GameEconomyController
+---@field ProcessEconomy fun(frame: number, teams: table<number, TeamResourceData>): EconomyTeamResult[]
+
+---@class GameUnitTransferController
+---@field AllowUnitTransfer fun(unitID: number, unitDefID: number, fromTeamID: number, toTeamID: number, capture: boolean): boolean
+---@field TeamShare fun(srcTeamID: number, dstTeamID: number)
+
+---@class EconomyTeamResult
+---@field teamId number
+---@field resourceType ResourceName
+---@field delta number Net change vs the snapshot; engine applies clamp(res + delta, 0, storage)
+---@field sent number
+---@field received number
+---@field excess number Wasted overflow this tick; accumulated into team stats
 

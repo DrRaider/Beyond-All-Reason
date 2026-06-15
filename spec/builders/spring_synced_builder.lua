@@ -531,15 +531,15 @@ function SB:BuildSpring()
         end,
 
         AddTeamResource = function(teamID, resourceType, amount)
-            local teamData = builtTeams[teamID]
-            if teamData then
-                if resourceType == "metal" then
-                    teamData.metal.current = teamData.metal.current + amount
-                elseif resourceType == "energy" then
-                    teamData.energy.current = teamData.energy.current + amount
-                end
-            end
+            amount = math.max(0, amount) -- engine clamps the amount to >= 0
+            local store = getResourceStore(teamID, resourceType)
+            store.current = store.current + amount
             return true, amount
+        end,
+
+        SetTeamResource = function(teamID, resourceType, value)
+            local store = getResourceStore(teamID, resourceType)
+            store.current = math.max(0, value)
         end,
 
         ValidUnitID = function(unitID)
@@ -642,10 +642,6 @@ function SB:BuildSpring()
                     teamData.energy.shareSlider = level
                 end
             end
-        end,
-
-        GetAuditTimer = function()
-            return 0
         end,
 
         GetTeamAllyTeamID = function(teamID)
