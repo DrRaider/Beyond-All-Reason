@@ -55,6 +55,7 @@ if gadgetHandler:IsSyncedCode() then
 	local spGetUnitsInCylinder = Spring.GetUnitsInCylinder
 	local spSetUnitRulesParam = Spring.SetUnitRulesParam
 	local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
+	local spGetUnitWeaponTarget = Spring.GetUnitWeaponTarget
 	local spGetUnitWeaponTryTarget = Spring.GetUnitWeaponTryTarget
 	local spGetUnitWeaponTestTarget = Spring.GetUnitWeaponTestTarget
 	local spGetUnitWeaponTestRange = Spring.GetUnitWeaponTestRange
@@ -621,7 +622,7 @@ if gadgetHandler:IsSyncedCode() then
 						if allowTargetUnit(unitID, weaponList, target) then
 							count = count + 1
 							targetList[count] = {
-								alwaysSeen = true,
+								alwaysSeen = unitAlwaysSeen[spGetUnitDefID(target)],
 								ignoreStop = ignoreStop,
 								userTarget = userTarget,
 								target = target,
@@ -954,7 +955,7 @@ else	-- UNSYNCED
 		end
 		local targets = unitData.targets
 		if removeFromIndex then
-			for i = #targets, removeFromIndex, 1 do
+			for i = #targets, removeFromIndex, -1 do
 				targets[i] = nil
 			end
 			if removeFromIndex <= unitData.targetIndex then
@@ -1044,7 +1045,7 @@ else	-- UNSYNCED
 		local result
 		repeat
 			weaponNum = weaponNum + 1
-			local _, currentTarget = spGetUnitWeaponTarget(unitID, weaponNum)
+			local _, _, currentTarget = spGetUnitWeaponTarget(unitID, weaponNum)
 			if currentTarget then
 				result = currentTarget == target
 			else
@@ -1059,7 +1060,7 @@ else	-- UNSYNCED
 		local result
 		repeat
 			weaponNum = weaponNum + 1
-			local _, currentTarget = spGetUnitWeaponTarget(unitID, weaponNum)
+			local _, _, currentTarget = spGetUnitWeaponTarget(unitID, weaponNum)
 			if currentTarget then
 				result = currentTarget[1] == x
 					and currentTarget[2] == y
