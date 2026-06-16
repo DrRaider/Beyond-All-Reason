@@ -128,5 +128,25 @@ function PolicyHelpers.PackEnergyPolicyResult(team, myTeamID, player)
   PolicyHelpers.PackPolicyResult(TransferEnums.TransferCategory.EnergyTransfer, policyResult, player)
 end
 
+---Re-pack resource policy for rows affected by a SharePolicyChanged event: all rows when
+---our own team (the sender) changed, otherwise just the changed team's row.
+---@param player table all player rows
+---@param myTeamID number
+---@param changedTeamID number team whose policy changed
+---@param resourceType string "metal" | "energy"
+function PolicyHelpers.RepackResourcePolicy(player, myTeamID, changedTeamID, resourceType)
+  local packFn = (resourceType == TransferEnums.ResourceType.METAL)
+    and PolicyHelpers.PackMetalPolicyResult
+    or PolicyHelpers.PackEnergyPolicyResult
+
+  for _, playerData in pairs(player) do
+    if playerData.team and playerData.team ~= myTeamID then
+      if changedTeamID == myTeamID or playerData.team == changedTeamID then
+        packFn(playerData.team, myTeamID, playerData)
+      end
+    end
+  end
+end
+
 return PolicyHelpers
 

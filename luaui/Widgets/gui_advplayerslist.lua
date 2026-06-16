@@ -596,6 +596,16 @@ function widget:SelectionChanged(selectedUnits)
     Helpers.UpdatePlayerUnitValidations(player, myTeamID, selectedUnits)
 end
 
+function widget:SharePolicyChanged(teamID, domain)
+	if domain == "unit" then
+		if teamID == myTeamID then
+			Helpers.UpdatePlayerUnitValidations(player, myTeamID, Spring.GetSelectedUnits())
+		end
+	elseif domain == "metal" or domain == "energy" then
+		Helpers.RepackResourcePolicy(player, myTeamID, teamID, domain)
+	end
+end
+
 
 ---------------------------------------------------------------------------------------------------
 --  Init/GameStart (creating players)
