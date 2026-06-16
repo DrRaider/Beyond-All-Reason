@@ -31,9 +31,7 @@ end
 function PolicyHelpers.PackAllPoliciesForPlayer(playerData, myTeamID, playerTeamID)
   PolicyHelpers.PackMetalPolicyResult(playerTeamID, myTeamID, playerData)
   PolicyHelpers.PackEnergyPolicyResult(playerTeamID, myTeamID, playerData)
-
-  local unitPolicy = UnitShared.GetCachedPolicyResult(myTeamID, playerTeamID, Spring)
-  PolicyHelpers.PackPolicyResult(TransferEnums.TransferCategory.UnitTransfer, unitPolicy, playerData)
+  PolicyHelpers.PackUnitPolicyResult(playerTeamID, myTeamID, playerData)
 end
 
 ---@param playerData table
@@ -128,16 +126,29 @@ function PolicyHelpers.PackEnergyPolicyResult(team, myTeamID, player)
   PolicyHelpers.PackPolicyResult(TransferEnums.TransferCategory.EnergyTransfer, policyResult, player)
 end
 
----Re-pack resource policy for rows affected by a SharePolicyChanged event: all rows when
----our own team (the sender) changed, otherwise just the changed team's row.
+---@param team number
+---@param myTeamID number
+---@param player table
+function PolicyHelpers.PackUnitPolicyResult(team, myTeamID, player)
+  local policyResult = UnitShared.GetCachedPolicyResult(myTeamID, team, Spring)
+  PolicyHelpers.PackPolicyResult(TransferEnums.TransferCategory.UnitTransfer, policyResult, player)
+end
+
+local packByDomain = {
+  unit = PolicyHelpers.PackUnitPolicyResult,
+  metal = PolicyHelpers.PackMetalPolicyResult,
+  energy = PolicyHelpers.PackEnergyPolicyResult,
+}
+
+---Re-pack policy for rows affected by a SharePolicyChanged event: all rows when our own
+---team (the sender) changed, otherwise just the changed team's row.
 ---@param player table all player rows
 ---@param myTeamID number
 ---@param changedTeamID number team whose policy changed
----@param resourceType string "metal" | "energy"
-function PolicyHelpers.RepackResourcePolicy(player, myTeamID, changedTeamID, resourceType)
-  local packFn = (resourceType == TransferEnums.ResourceType.METAL)
-    and PolicyHelpers.PackMetalPolicyResult
-    or PolicyHelpers.PackEnergyPolicyResult
+---@param domain string "unit" | "metal" | "energy"
+function PolicyHelpers.RepackPolicy(player, myTeamID, changedTeamID, domain)
+  local packFn = packByDomain[domain]
+  if not packFn then return end
 
   for _, playerData in pairs(player) do
     if playerData.team and playerData.team ~= myTeamID then
