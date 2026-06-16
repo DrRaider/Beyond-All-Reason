@@ -442,7 +442,7 @@ local options = {
     },
 	{
 		key		= ModeEnums.ModOptions.ResourceSharingEnabled,
-		name	= "Resource Sharing",
+		name	= "Resource Sharing Enabled",
 		desc	= "Enable or disable all player-to-player resource sharing and overflow",
 		type	= "bool",
 		section	= ModeEnums.ModeCategories.Sharing,
