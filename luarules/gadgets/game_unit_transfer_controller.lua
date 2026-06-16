@@ -94,22 +94,12 @@ GG = GG or {}
 
 local UnitTransferController = {}
 
----@param policyContext PolicyContext
----@return UnitPolicyResult
-local function BuildPolicyCache(policyContext)
-  local policyResult = UnitTransfer.GetPolicy(policyContext)
-  UnitTransfer.CachePolicyResult(
-    springRepo,
-    policyContext.senderTeamId,
-    policyContext.receiverTeamId,
-    policyResult
-  )
-  return policyResult
-end
-
-local function InitializeNewTeam(senderTeamId, receiverTeamId)
-  local ctx = contextFactory.policy(senderTeamId, receiverTeamId)
-  BuildPolicyCache(ctx)
+-- Factors are per-team and independent, so a new/changed team only needs its own record
+-- rewritten; GetCachedPolicyResult pairs it against every other team on read.
+---@param teamId number
+local function InitializeNewTeam(teamId)
+  local ctx = contextFactory.policy(teamId, teamId)
+  UnitTransfer.CacheTeamFactor(springRepo, teamId, ctx)
 end
 
 local function UpdatePolicyCache(frame)
@@ -117,13 +107,10 @@ local function UpdatePolicyCache(frame)
     return
   end
   lastPolicyCacheUpdate = frame
-  
+
   local teamList = springRepo.GetTeamList() or {}
-  for _, senderTeamId in ipairs(teamList) do
-    for _, receiverTeamId in ipairs(teamList) do
-      local ctx = contextFactory.policy(senderTeamId, receiverTeamId)
-      BuildPolicyCache(ctx)
-    end
+  for _, teamId in ipairs(teamList) do
+    InitializeNewTeam(teamId)
   end
 end
 
@@ -221,10 +208,8 @@ end
 
 function gadget:Initialize()
   local teams = springRepo.GetTeamList() or {}
-  for _, sender in ipairs(teams) do
-    for _, receiver in ipairs(teams) do
-      InitializeNewTeam(sender, receiver)
-    end
+  for _, teamId in ipairs(teams) do
+    InitializeNewTeam(teamId)
   end
   lastPolicyCacheUpdate = springRepo.GetGameFrame()
 

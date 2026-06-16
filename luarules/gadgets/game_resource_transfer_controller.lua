@@ -103,20 +103,13 @@ function GG.GetTeamShareLevel(teamID, resource)
 	return share
 end
 
-local function InitializeNewTeam(senderTeamId)
-	local allTeams = Spring.GetTeamList()
-
+local function InitializeNewTeam(teamId)
+	-- Factors are per-team and independent, so a new/changed team only needs its own
+	-- record rewritten; GetCachedPolicyResult pairs it against every other team on read.
 	contextFactory.clearResourceCache()
-
-	for _, receiverID in ipairs(allTeams) do
-		local ctx = contextFactory.policy(senderTeamId, receiverID)
-
-		local metalPolicy = ResourceTransfer.CalcResourcePolicy(ctx, ResourceTypes.METAL)
-		ResourceTransfer.CachePolicyResult(Spring, senderTeamId, receiverID, ResourceTypes.METAL, metalPolicy)
-
-		local energyPolicy = ResourceTransfer.CalcResourcePolicy(ctx, ResourceTypes.ENERGY)
-		ResourceTransfer.CachePolicyResult(Spring, senderTeamId, receiverID, ResourceTypes.ENERGY, energyPolicy)
-	end
+	local ctx = contextFactory.policy(teamId, teamId)
+	ResourceTransfer.CacheTeamFactor(Spring, teamId, ResourceTypes.METAL, ctx)
+	ResourceTransfer.CacheTeamFactor(Spring, teamId, ResourceTypes.ENERGY, ctx)
 end
 
 function gadget:PlayerAdded(playerID)
