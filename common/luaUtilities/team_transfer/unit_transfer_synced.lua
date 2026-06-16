@@ -1,7 +1,6 @@
 local ModeEnums = VFS.Include("modes/sharing_mode_enums.lua")
 local TransferEnums = VFS.Include("common/luaUtilities/team_transfer/transfer_enums.lua")
 local Shared = VFS.Include("common/luaUtilities/team_transfer/unit_transfer_shared.lua")
-local PolicyShared = VFS.Include("common/luaUtilities/team_transfer/team_transfer_serialization_helpers.lua")
 
 local Synced = {
   ValidateUnits = Shared.ValidateUnits,
@@ -69,13 +68,25 @@ function Synced.UnitTransfer(ctx)
 end
 
 ---@param springRepo SpringSynced
----@param senderId number
----@param receiverId number
----@param policyResult UnitPolicyResult
-function Synced.CachePolicyResult(springRepo, senderId, receiverId, policyResult)
-  local baseKey = PolicyShared.MakeBaseKey(receiverId, TransferEnums.TransferCategory.UnitTransfer)
-  local serialized = Shared.SerializePolicy(policyResult)
-  springRepo.SetTeamRulesParam(senderId, baseKey, serialized)
+---@param teamId number
+---@return boolean
+local function teamActive(springRepo, teamId)
+  local n = springRepo.GetTeamRulesParam(teamId, "numActivePlayers")
+  if n == nil then return true end
+  return tonumber(n) ~= 0
+end
+
+---Compute and cache one team's unit factor: its tech-resolved sharing modes + active flag.
+---@param springRepo SpringSynced
+---@param teamId number
+---@param ctx PolicyContext self-context (sender==receiver==teamId) so the enricher resolves the team's modes
+function Synced.CacheTeamFactor(springRepo, teamId, ctx)
+  local modes = ctx.unitSharingModes or
+    { springRepo.GetModOptions().unit_sharing_mode or ModeEnums.UnitFilterCategory.None }
+  springRepo.SetTeamRulesParam(teamId, Shared.MakeFactorKey(), Shared.SerializeUnitFactor({
+    sharingModes = modes,
+    active = teamActive(springRepo, teamId),
+  }))
 end
 
 return Synced

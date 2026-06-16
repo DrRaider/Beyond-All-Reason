@@ -12,6 +12,42 @@ Shared.UnitPolicyFields = {
   sharingModes = FieldTypes.string,
 }
 
+-- Per-team unit policy factors. The unit policy is separable: canShare =
+-- areAlliedTeams (pairwise, live) AND modeNotNone(sender) AND receiverActive, with
+-- cheat bypassing only the active check. So the cache stores one factor per team --
+-- sharingModes (the sender's tech-resolved modes) and active (numActivePlayers > 0) --
+-- and GetCachedPolicyResult reconstructs any pair on read. Stun config stays live.
+Shared.UnitFactorFields = {
+  sharingModes = FieldTypes.string,
+  active = FieldTypes.boolean,
+}
+
+---Rules-param key for a team's unit factor record (owner team = the rules-param team).
+---@return string
+function Shared.MakeFactorKey()
+  return TransferEnums.TransferCategory.UnitTransfer .. "_factor"
+end
+
+---@param factor table {sharingModes: string[], active: boolean}
+---@return string
+function Shared.SerializeUnitFactor(factor)
+  return PolicyShared.Serialize(Shared.UnitFactorFields, {
+    sharingModes = table.concat(factor.sharingModes or { ModeEnums.UnitFilterCategory.None }, ","),
+    active = factor.active,
+  })
+end
+
+---@param serialized string
+---@return table {sharingModes: string[], active: boolean}
+function Shared.DeserializeUnitFactor(serialized)
+  local raw = PolicyShared.Deserialize(Shared.UnitFactorFields, serialized)
+  local modes = {}
+  for m in (raw.sharingModes or "none"):gmatch("[^,]+") do
+    modes[#modes + 1] = m
+  end
+  return { sharingModes = modes, active = raw.active }
+end
+
 ---Validate a list of unitIds under current mode
 ---Returns a structured result object designed for UI consumption.
 ---@param policyResult UnitPolicyResult -- note that policyResult is useless right now but is passed in for future use
@@ -105,70 +141,61 @@ function Shared.ValidateUnits(policyResult, unitIds, springApi, unitDefs)
   return out
 end
 
----UI getter for per-pair policy expose from cache
+---Reconstruct the (sender,receiver) unit policy from cached per-team factors plus live
+---gates. Mirrors Synced.GetPolicy: canShare = areAllied AND modeNotNone(sender); cheating
+---bypasses only the active check (alliance is still required). Stun config is always read
+---live from modoptions. Missing factors fall back to the global unit_sharing_mode.
 ---@param senderTeamId number
 ---@param receiverTeamId number
 ---@param springApi SpringSynced?
 ---@return UnitPolicyResult
 function Shared.GetCachedPolicyResult(senderTeamId, receiverTeamId, springApi)
   local spring = springApi or Spring
-  local baseKey = PolicyShared.MakeBaseKey(receiverTeamId, TransferEnums.TransferCategory.UnitTransfer)
-  local serialized = spring.GetTeamRulesParam(senderTeamId, baseKey)
-  
-  -- Always get stun config from mod options (not cached)
   local modOptions = spring.GetModOptions()
   local stunSeconds = tonumber(modOptions[ModeEnums.ModOptions.UnitShareStunSeconds]) or 0
   local stunCategory = modOptions[ModeEnums.ModOptions.UnitStunCategory] or ModeEnums.UnitFilterCategory.Resource
-  
-  if serialized == nil then
+
+  local areAllied = (spring.AreTeamsAllied and spring.AreTeamsAllied(senderTeamId, receiverTeamId)) == true
+
+  local factorKey = Shared.MakeFactorKey()
+  local senderSerialized = spring.GetTeamRulesParam(senderTeamId, factorKey)
+  local receiverSerialized = spring.GetTeamRulesParam(receiverTeamId, factorKey)
+
+  if senderSerialized == nil or receiverSerialized == nil then
+    -- Pre-cache fallback: global mode + alliance only (matches legacy behaviour).
     local category = modOptions.unit_sharing_mode or ModeEnums.UnitFilterCategory.None
-    local modes = { category }
-    local areAllied = spring.AreTeamsAllied and spring.AreTeamsAllied(senderTeamId, receiverTeamId)
-    local canShare = areAllied and category ~= ModeEnums.UnitFilterCategory.None
     ---@type UnitPolicyResult
     return {
       senderTeamId = senderTeamId,
       receiverTeamId = receiverTeamId,
-      canShare = canShare,
-      sharingModes = modes,
+      canShare = areAllied and category ~= ModeEnums.UnitFilterCategory.None,
+      sharingModes = { category },
       stunSeconds = stunSeconds,
       stunCategory = stunCategory,
     }
   end
-  
-  local policy = Shared.DeserializePolicy(serialized, senderTeamId, receiverTeamId)
-  policy.stunSeconds = stunSeconds
-  policy.stunCategory = stunCategory
-  return policy
-end
 
----Serialize unit policy expose to compact string
----@param policy table
----@return string
-function Shared.SerializePolicy(policy)
-  local flat = {
-    canShare = policy.canShare,
-    sharingModes = table.concat(policy.sharingModes or {"none"}, ","),
-  }
-  return PolicyShared.Serialize(Shared.UnitPolicyFields, flat)
-end
+  local senderFactor = Shared.DeserializeUnitFactor(senderSerialized)
+  local receiverFactor = Shared.DeserializeUnitFactor(receiverSerialized)
+  local modes = senderFactor.sharingModes
+  local modeNotNone = not (#modes == 1 and modes[1] == ModeEnums.UnitFilterCategory.None)
 
----@param serialized string
----@param senderId number
----@param receiverId number
----@return UnitPolicyResult
-function Shared.DeserializePolicy(serialized, senderId, receiverId)
-  local result = PolicyShared.Deserialize(Shared.UnitPolicyFields, serialized, {
-    senderTeamId = senderId,
-    receiverTeamId = receiverId,
-  })
-  local modesStr = result.sharingModes or "none"
-  local modes = {}
-  for m in modesStr:gmatch("[^,]+") do
-    modes[#modes + 1] = m
+  local canShare = areAllied and modeNotNone
+  if canShare and not (spring.IsCheatingEnabled and spring.IsCheatingEnabled()) then
+    if not receiverFactor.active then
+      canShare = false
+    end
   end
-  result.sharingModes = modes
-  return result
+
+  ---@type UnitPolicyResult
+  return {
+    senderTeamId = senderTeamId,
+    receiverTeamId = receiverTeamId,
+    canShare = canShare,
+    sharingModes = modes,
+    stunSeconds = stunSeconds,
+    stunCategory = stunCategory,
+  }
 end
 
 local allUnitTypes = {

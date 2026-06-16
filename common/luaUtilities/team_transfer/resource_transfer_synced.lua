@@ -5,6 +5,8 @@ local Shared = VFS.Include("common/luaUtilities/team_transfer/resource_transfer_
 local WaterfillSolver = VFS.Include("common/luaUtilities/economy/economy_waterfill_solver.lua")
 
 local ResourceType = TransferEnums.ResourceType
+local METAL = ResourceType.METAL
+local ENERGY = ResourceType.ENERGY
 
 local Gadgets = {
   SendTransferChatMessages = Comms.SendTransferChatMessages,
@@ -18,8 +20,9 @@ local function isNonPlayerTeam(springRepo, teamId)
   if isAiTeam then
     return true
   end
+  -- Spring.GetTeamLuaAI returns "" (not nil) for teams without a LuaAI, so guard both.
   local luaAI = springRepo.GetTeamLuaAI and springRepo.GetTeamLuaAI(teamId)
-  return luaAI ~= nil
+  return luaAI ~= nil and luaAI ~= ""
 end
 
 -- Encapsulate legacy AllowResourceTransfer gate rules
@@ -88,6 +91,17 @@ end
 
 local policyResultPool = {}
 
+---Resolve a context's effective resource tax rate in [0,1] (sender tech tax, else base).
+---ctx.taxRate (enricher, set only when >= 0) and getTaxConfig (clamped to [0,1]) both
+---guarantee a non-negative input, and the (< 1) cap handles the upper bound, so no extra
+---clamp is needed.
+---@param ctx PolicyContext
+---@return number
+local function resolveEffectiveRate(ctx)
+  local taxRate = ctx.taxRate or SharedConfig.getTaxConfig(ctx.springRepo)
+  return (taxRate < 1) and taxRate or 1
+end
+
 ---@param ctx PolicyContext
 ---@param resourceType ResourceName
 ---@return ResourcePolicyResult
@@ -95,14 +109,10 @@ function Gadgets.CalcResourcePolicy(ctx, resourceType)
   local rejected = TryDenyPolicy(ctx, resourceType)
   if rejected then return rejected end
 
-  local baseTax = SharedConfig.getTaxConfig(ctx.springRepo)
-
-  local taxRate = ctx.taxRate or baseTax
-  if taxRate < 0 then taxRate = 0 end
-  if taxRate > 1 then taxRate = 1 end
+  local effectiveRate = resolveEffectiveRate(ctx)
 
   local senderData, receiverData
-  if resourceType == TransferEnums.ResourceType.METAL then
+  if resourceType == METAL then
     senderData = ctx.sender.metal
     receiverData = ctx.receiver.metal
   else
@@ -110,13 +120,8 @@ function Gadgets.CalcResourcePolicy(ctx, resourceType)
     receiverData = ctx.receiver.energy
   end
 
-  local receiverCapacity = receiverData.storage - receiverData.current
-  local senderBudget = math.max(0, senderData.current)
-
-  local effectiveRate = (taxRate < 1) and taxRate or 1
-  local taxedSendable = senderBudget * (1 - effectiveRate)
-  local taxedPortion = math.min(taxedSendable, receiverCapacity)
-  local amountSendable = taxedPortion
+  local taxedSendable = math.max(0, senderData.current) * (1 - effectiveRate)
+  local capacity = receiverData.storage - receiverData.current
 
   local result = policyResultPool[resourceType]
   if not result then
@@ -124,46 +129,43 @@ function Gadgets.CalcResourcePolicy(ctx, resourceType)
     policyResultPool[resourceType] = result
   end
 
-  result.senderTeamId = ctx.senderTeamId
-  result.receiverTeamId = ctx.receiverTeamId
-  result.canShare = receiverCapacity > 0 and amountSendable > 0
-  result.amountSendable = amountSendable
-  result.amountReceivable = receiverCapacity
-  result.taxedPortion = taxedPortion
-  result.taxRate = effectiveRate
-  result.resourceType = resourceType
+  Shared.CombineResourcePolicy(taxedSendable, effectiveRate, capacity,
+    ctx.senderTeamId, ctx.receiverTeamId, resourceType, result)
   result.techBlocking = ctx.ext and ctx.ext.techBlocking or nil
 
   return result
 end
 
-local allyGroupUpdateState = {
-  allyGroups = {},       -- allyTeamId -> {teamId, teamId, ...}
-  allyTeamIds = {},      -- ordered list of allyTeamIds
-  nextGroupIndex = 1,
-  initialized = false,
-}
-
-local function rebuildAllyGroups(springRepo)
-  local state = allyGroupUpdateState
-  state.allyGroups = {}
-  state.allyTeamIds = {}
-  
-  local allTeams = springRepo.GetTeamList()
-  for _, teamId in ipairs(allTeams) do
-    local allyTeamId = springRepo.GetTeamAllyTeamID(teamId)
-    if not state.allyGroups[allyTeamId] then
-      state.allyGroups[allyTeamId] = {}
-      state.allyTeamIds[#state.allyTeamIds + 1] = allyTeamId
-    end
-    local group = state.allyGroups[allyTeamId]
-    group[#group + 1] = teamId
-  end
-  
-  state.initialized = true
-  state.nextGroupIndex = 1
+---@param springRepo SpringSynced
+---@param teamId number
+---@return boolean
+local function teamActive(springRepo, teamId)
+  local n = springRepo.GetTeamRulesParam(teamId, "numActivePlayers")
+  if n == nil then return true end
+  return tonumber(n) ~= 0
 end
 
+---Compute and cache one team's resource factor record for a single resource.
+---@param springRepo SpringSynced
+---@param teamId number
+---@param resourceType ResourceName
+---@param ctx PolicyContext self-context (sender==receiver==teamId) so the enricher resolves the team's tax
+function Gadgets.CacheTeamFactor(springRepo, teamId, resourceType, ctx)
+  local data = (resourceType == METAL) and ctx.sender.metal or ctx.sender.energy
+  local effectiveRate = resolveEffectiveRate(ctx)
+  local factor = {
+    taxedSendable = math.max(0, data.current) * (1 - effectiveRate),
+    taxRate = effectiveRate,
+    capacity = data.storage - data.current,
+    isNonPlayer = isNonPlayerTeam(springRepo, teamId),
+    active = teamActive(springRepo, teamId),
+  }
+  springRepo.SetTeamRulesParam(teamId, Shared.MakeFactorKey(resourceType), Shared.SerializeResourceFactor(factor))
+end
+
+---Refresh the per-team resource factor cache. O(teams): each team's factor is independent,
+---so there is no per-pair work and no amortization. GetCachedPolicyResult reconstructs
+---any (sender,receiver) pair on read from these factors plus live gates.
 ---@param springRepo SpringSynced
 ---@param frame number
 ---@param lastUpdate number
@@ -177,75 +179,20 @@ function Gadgets.UpdatePolicyCache(springRepo, frame, lastUpdate, updateRate, co
 
   contextFactory.clearResourceCache()
 
-  local state = allyGroupUpdateState
-  if not state.initialized then
-    rebuildAllyGroups(springRepo)
+  local allTeams = springRepo.GetTeamList()
+  for _, teamId in ipairs(allTeams) do
+    local ctx = contextFactory.policy(teamId, teamId)
+    Gadgets.CacheTeamFactor(springRepo, teamId, METAL, ctx)
+    Gadgets.CacheTeamFactor(springRepo, teamId, ENERGY, ctx)
   end
-  
-  local numGroups = #state.allyTeamIds
-  if numGroups == 0 then
-    return frame
-  end
-  
-  local groupsPerFrame = math.max(1, math.floor(numGroups / 2))
-  local groupsProcessed = 0
-  
-  while groupsProcessed < groupsPerFrame do
-    local allyTeamId = state.allyTeamIds[state.nextGroupIndex]
-    local allyGroup = state.allyGroups[allyTeamId]
-    
-    for _, senderID in ipairs(allyGroup) do
-      for _, receiverID in ipairs(allyGroup) do
-        local ctx = contextFactory.policy(senderID, receiverID)
-        
-        local metalPolicy = Gadgets.CalcResourcePolicy(ctx, ResourceType.METAL)
-        Gadgets.CachePolicyResult(springRepo, senderID, receiverID, ResourceType.METAL, metalPolicy)
-        
-        local energyPolicy = Gadgets.CalcResourcePolicy(ctx, ResourceType.ENERGY)
-        Gadgets.CachePolicyResult(springRepo, senderID, receiverID, ResourceType.ENERGY, energyPolicy)
-      end
-      
-      -- Cross-alliance: cache deny policies (cheap, no context building needed)
-      for _, otherAllyTeamId in ipairs(state.allyTeamIds) do
-        if otherAllyTeamId ~= allyTeamId then
-          local enemyGroup = state.allyGroups[otherAllyTeamId]
-          for _, receiverID in ipairs(enemyGroup) do
-            local metalDeny = Shared.CreateDenyPolicy(senderID, receiverID, ResourceType.METAL, springRepo)
-            Gadgets.CachePolicyResult(springRepo, senderID, receiverID, ResourceType.METAL, metalDeny)
-            
-            local energyDeny = Shared.CreateDenyPolicy(senderID, receiverID, ResourceType.ENERGY, springRepo)
-            Gadgets.CachePolicyResult(springRepo, senderID, receiverID, ResourceType.ENERGY, energyDeny)
-          end
-        end
-      end
-    end
-    
-    state.nextGroupIndex = (state.nextGroupIndex % numGroups) + 1
-    groupsProcessed = groupsProcessed + 1
-  end
-  
-  return frame
-end
 
-function Gadgets.InvalidateAllyGroupCache()
-  allyGroupUpdateState.initialized = false
+  return frame
 end
 
 ---@param springRepo SpringSynced
 ---@param teamsList TeamResourceData[]
 function Gadgets.WaterfillSolve(springRepo, teamsList)
   return WaterfillSolver.Solve(springRepo, teamsList)
-end
-
----@param springRepo SpringSynced
----@param senderId number
----@param receiverId number
----@param resourceType ResourceName
----@param policyResult ResourcePolicyResult
-function Gadgets.CachePolicyResult(springRepo, senderId, receiverId, resourceType, policyResult)
-  local baseKey = Shared.MakeBaseKey(receiverId, resourceType)
-  local serialized = Shared.SerializeResourcePolicyResult(policyResult)
-  springRepo.SetTeamRulesParam(senderId, baseKey, serialized)
 end
 
 return Gadgets
