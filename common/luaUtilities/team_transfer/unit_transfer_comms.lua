@@ -116,7 +116,7 @@ function Comms.TooltipText(policy, validationResult)
       local td = techI18nData(policy)
       for k, v in pairs(td) do i18nData[k] = v end
     end
-    return Spring.I18N(u .. '.invalid.all', i18nData)
+    return Spring.I18N(u .. '.allInvalid', i18nData)
 
   elseif case == TransferEnums.UnitCommunicationCase.OnPartiallyShareable then
     if not validationResult then error("This should not be possible.") end
@@ -124,20 +124,13 @@ function Comms.TooltipText(policy, validationResult)
     local i18nData = {
       unitSharingMode = displayModes(policy.sharingModes),
       firstInvalidUnitName = invalidNames[1] or "",
-      secondInvalidUnitName = invalidNames[2] or "",
-      count = #invalidNames - 2,
+      count = #invalidNames,
     }
     if tree == 'tech' then
       local td = techI18nData(policy)
       for k, v in pairs(td) do i18nData[k] = v end
     end
-    if #invalidNames == 1 then
-      return Spring.I18N(u .. '.invalid.one', i18nData)
-    elseif #invalidNames == 2 then
-      return Spring.I18N(u .. '.invalid.two', i18nData)
-    else
-      return Spring.I18N(u .. '.invalid.other', i18nData)
-    end
+    return Spring.I18N(u .. '.invalid', i18nData)
 
   elseif case == TransferEnums.UnitCommunicationCase.OnFullyShareable then
     local i18nData = {}
