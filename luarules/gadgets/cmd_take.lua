@@ -181,6 +181,45 @@ local function ExecuteTake(playerID)
 	end
 end
 
+-- Auto-grant: once a delayed take's timer expires, hand the held-back units to
+-- the player who first ran /take, without requiring a second /take. Cancel if
+-- the source team regained an active player, or drop it if the original taker
+-- is gone (left/died).
+local function resolveExpiredTake(otherTeamID, pending)
+	if hasActivePlayer(otherTeamID) then
+		pendingDelayedTakes[otherTeamID] = nil
+		return
+	end
+	if not hasActivePlayer(pending.takerTeamID) then
+		pendingDelayedTakes[otherTeamID] = nil
+		return
+	end
+
+	Spring.SetGameRulesParam("isTakeInProgress", 1)
+	local units = Spring.GetTeamUnits(otherTeamID)
+	local transferred = #units
+	for _, unitID in ipairs(units) do
+		Spring.TransferUnit(unitID, pending.takerTeamID, true)
+	end
+	transferResources(otherTeamID, pending.takerTeamID)
+	Spring.SetGameRulesParam("isTakeInProgress", 0)
+
+	pendingDelayedTakes[otherTeamID] = nil
+
+	local _, leaderID = Spring.GetTeamInfo(pending.takerTeamID, false)
+	if leaderID then
+		notify(leaderID, { mode = takeMode, takerName = getPlayerName(leaderID), sourceName = getTeamLeaderName(otherTeamID), transferred = transferred, stunned = 0, delayed = 0, total = transferred, category = takeDelayCategory, delaySeconds = takeDelaySeconds, isSecondPass = true })
+	end
+end
+
+function gadget:GameFrame(frame)
+	for otherTeamID, pending in pairs(pendingDelayedTakes) do
+		if frame >= pending.expiryFrame then
+			resolveExpiredTake(otherTeamID, pending)
+		end
+	end
+end
+
 function gadget:RecvLuaMsg(msg, playerID)
 	if msg == TAKE_MSG then
 		ExecuteTake(playerID)
