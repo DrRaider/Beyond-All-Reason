@@ -93,21 +93,19 @@
 				"base": {
 					"default": "Double-click to share units",
 					"disabled": "Unit sharing not allowed (mode is %{unitSharingMode})",
+					"allInvalid": "Sharing these units is not allowed (mode is %{unitSharingMode})",
 					"invalid": {
-						"all": "Sharing these units is not allowed (mode is %{unitSharingMode})",
 						"one": "Double-click to share units (mode is %{unitSharingMode} - %{firstInvalidUnitName} cannot be shared)",
-						"two": "Double-click to share units (mode is %{unitSharingMode} - %{firstInvalidUnitName} and %{secondInvalidUnitName} cannot be shared)",
-						"other": "Double-click to share units (mode is %{unitSharingMode} - %{firstInvalidUnitName}, %{secondInvalidUnitName} and %{count} others cannot be shared)"
+						"other": "Double-click to share units (mode is %{unitSharingMode} - %{count} units cannot be shared, including %{firstInvalidUnitName})"
 					}
 				},
 				"tech": {
 					"disabled": "Unit sharing unlocks at Tech %{nextTechLevel} (%{currentKeystones}/%{requiredKeystones} Keystones)",
 					"noUnlock": "These units cannot be shared",
+					"allInvalid": "These units cannot be shared — %{nextUnitSharingMode} unlocks at Tech %{nextTechLevel} (%{currentKeystones}/%{requiredKeystones} Keystones)",
 					"invalid": {
-						"all": "These units cannot be shared — %{nextUnitSharingMode} unlocks at Tech %{nextTechLevel} (%{currentKeystones}/%{requiredKeystones} Keystones)",
 						"one": "Double-click to share units (%{firstInvalidUnitName} blocked — %{nextUnitSharingMode} unlocks at Tech %{nextTechLevel}, %{currentKeystones}/%{requiredKeystones} Keystones)",
-						"two": "Double-click to share units (%{firstInvalidUnitName} and %{secondInvalidUnitName} blocked — %{nextUnitSharingMode} unlocks at Tech %{nextTechLevel}, %{currentKeystones}/%{requiredKeystones} Keystones)",
-						"other": "Double-click to share units (%{firstInvalidUnitName}, %{secondInvalidUnitName} and %{count} others blocked — %{nextUnitSharingMode} unlocks at Tech %{nextTechLevel}, %{currentKeystones}/%{requiredKeystones} Keystones)"
+						"other": "Double-click to share units (%{count} units blocked, including %{firstInvalidUnitName} — %{nextUnitSharingMode} unlocks at Tech %{nextTechLevel}, %{currentKeystones}/%{requiredKeystones} Keystones)"
 					}
 				}
 			},
