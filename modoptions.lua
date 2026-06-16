@@ -452,7 +452,7 @@ local options = {
 	{
 		key		= ModeEnums.ModOptions.TaxResourceSharingAmount,
 		name	= "Resource Sharing Tax Rate",
-		desc	= "Taxes resource sharing and overflow"..
+		desc	= "Taxes resource shared in any manner."..
 				  "Set to [0] to turn off. Recommended: [0.3]. (Ranges: 0 - 0.99)",
 		type	= "number",
 		def		= 0,

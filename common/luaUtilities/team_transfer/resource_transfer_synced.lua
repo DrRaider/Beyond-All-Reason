@@ -3,6 +3,7 @@ local TransferEnums = VFS.Include("common/luaUtilities/team_transfer/transfer_en
 local Comms = VFS.Include("common/luaUtilities/team_transfer/resource_transfer_comms.lua")
 local Shared = VFS.Include("common/luaUtilities/team_transfer/resource_transfer_shared.lua")
 local WaterfillSolver = VFS.Include("common/luaUtilities/economy/economy_waterfill_solver.lua")
+local PolicyEvents = VFS.Include("common/luaUtilities/team_transfer/policy_events.lua")
 
 local ResourceType = TransferEnums.ResourceType
 local METAL = ResourceType.METAL
@@ -153,14 +154,19 @@ end
 function Gadgets.CacheTeamFactor(springRepo, teamId, resourceType, ctx)
   local data = (resourceType == METAL) and ctx.sender.metal or ctx.sender.energy
   local effectiveRate = resolveEffectiveRate(ctx)
+  local isNonPlayer = isNonPlayerTeam(springRepo, teamId)
+  local active = teamActive(springRepo, teamId)
   local factor = {
     taxedSendable = math.max(0, data.current) * (1 - effectiveRate),
     taxRate = effectiveRate,
     capacity = data.storage - data.current,
-    isNonPlayer = isNonPlayerTeam(springRepo, teamId),
-    active = teamActive(springRepo, teamId),
+    isNonPlayer = isNonPlayer,
+    active = active,
   }
   springRepo.SetTeamRulesParam(teamId, Shared.MakeFactorKey(resourceType), Shared.SerializeResourceFactor(factor))
+  -- Policy fields only; live amounts (taxedSendable/capacity) would fire every economy tick.
+  local signature = string.format("%s|%s|%s", tostring(effectiveRate), tostring(active), tostring(isNonPlayer))
+  PolicyEvents.NotifyIfChanged(teamId, resourceType, signature)
 end
 
 ---Refresh the per-team resource factor cache. O(teams): each team's factor is independent,

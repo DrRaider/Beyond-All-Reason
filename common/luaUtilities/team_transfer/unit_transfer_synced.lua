@@ -1,6 +1,7 @@
 local ModeEnums = VFS.Include("modes/sharing_mode_enums.lua")
 local TransferEnums = VFS.Include("common/luaUtilities/team_transfer/transfer_enums.lua")
 local Shared = VFS.Include("common/luaUtilities/team_transfer/unit_transfer_shared.lua")
+local PolicyEvents = VFS.Include("common/luaUtilities/team_transfer/policy_events.lua")
 
 local Synced = {
   ValidateUnits = Shared.ValidateUnits,
@@ -83,10 +84,12 @@ end
 function Synced.CacheTeamFactor(springRepo, teamId, ctx)
   local modes = ctx.unitSharingModes or
     { springRepo.GetModOptions().unit_sharing_mode or ModeEnums.UnitFilterCategory.None }
-  springRepo.SetTeamRulesParam(teamId, Shared.MakeFactorKey(), Shared.SerializeUnitFactor({
+  local serialized = Shared.SerializeUnitFactor({
     sharingModes = modes,
     active = teamActive(springRepo, teamId),
-  }))
+  })
+  springRepo.SetTeamRulesParam(teamId, Shared.MakeFactorKey(), serialized)
+  PolicyEvents.NotifyIfChanged(teamId, PolicyEvents.Domain.Unit, serialized)
 end
 
 return Synced
