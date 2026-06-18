@@ -66,17 +66,22 @@
 ---@field DeactivateMaterial fun(objectID: integer, lod: integer)
 
 ---@class GameEconomyController
----@field ProcessEconomy fun(frame: number, teams: table<number, TeamResourceData>): EconomyTeamResult[]
+--- ProcessEconomy applies its results itself during the call (via Spring.SetTeamResource and
+--- Spring.AddTeamResourceStats) and returns nothing; the engine does not read a return value.
+---@field ProcessEconomy fun(frame: number, teams: table<number, TeamResourceData>)
 
 ---@class GameUnitTransferController
 ---@field AllowUnitTransfer fun(unitID: number, unitDefID: number, fromTeamID: number, toTeamID: number, capture: boolean): boolean
 ---@field TeamShare fun(srcTeamID: number, dstTeamID: number)
 
+--- Solver output. The controller applies these itself: pools via Spring.SetTeamResource
+--- (the solver also writes the clamped post-share total back into the snapshot's `current`),
+--- sharing flows via Spring.AddTeamResourceStats.
 ---@class EconomyTeamResult
 ---@field teamId number
 ---@field resourceType ResourceName
----@field delta number Net change vs the snapshot; engine applies clamp(res + delta, 0, storage)
+---@field delta number Net change vs the snapshot (informational; conservation/tests)
 ---@field sent number
 ---@field received number
----@field excess number Wasted overflow this tick; accumulated into team stats
+---@field excess number Wasted overflow this tick
 

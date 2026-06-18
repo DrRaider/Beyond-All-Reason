@@ -542,6 +542,13 @@ function SB:BuildSpring()
             store.current = math.max(0, value)
         end,
 
+        AddTeamResourceStats = function(teamID, resourceType, stats)
+            local store = getResourceStore(teamID, resourceType)
+            store.sent = (store.sent or 0) + math.max(0, stats.sent or 0)
+            store.received = (store.received or 0) + math.max(0, stats.received or 0)
+            store.excess = math.max(0, stats.excess or 0)
+        end,
+
         ValidUnitID = function(unitID)
             for teamId, teamBuilder in pairs(builtTeams) do
                 if teamBuilder.units and teamBuilder.units[unitID] then
