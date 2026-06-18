@@ -124,17 +124,27 @@ local pendingPolicyFrame = 0
 
 ---@param frame number
 ---@param teams table<number, TeamResourceData>
----@return EconomyTeamResult[]
 local function ProcessEconomy(frame, teams)
 	if tracyAvailable then tracy.ZoneBeginN("PE_Lua") end
 
 	local results = ManualShareLedger.FoldInto(WaterfillSolver.SolveToResults(springRepo, teams))
 
+	-- The call-in is fire-and-forget; the solver already wrote each team's clamped post-share
+	-- total into the snapshot. AddTeamResourceStats keeps sharing off the produced/used counters.
+	for i = 1, #results do
+		local r = results[i]
+		local team = teams[r.teamId]
+		local resData = team and team[r.resourceType]
+		if resData then
+			springRepo.SetTeamResource(r.teamId, r.resourceType, resData.current)
+			springRepo.AddTeamResourceStats(r.teamId, r.resourceType, r)
+		end
+	end
+
 	pendingPolicyUpdate = true
 	pendingPolicyFrame = frame
-	
+
 	if tracyAvailable then tracy.ZoneEnd() end
-	return results
 end
 
 local function DeferredPolicyUpdate()
