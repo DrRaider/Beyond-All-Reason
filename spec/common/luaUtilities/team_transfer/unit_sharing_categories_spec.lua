@@ -38,6 +38,13 @@ describe("unit_sharing_categories #categories", function()
             assert.equal(TransferEnums.UnitType.Constructor, Categories.classifyUnitDef(def))
         end)
 
+        it("should classify fast T2 engineers (corfast/armfark/armconsul) as Combat", function()
+            for _, name in ipairs({ "corfast", "armfark", "armconsul" }) do
+                local def = { name = name, isBuilder = true, isFactory = false, customParams = { techlevel = "2" } }
+                assert.equal(TransferEnums.UnitType.Combat, Categories.classifyUnitDef(def))
+            end
+        end)
+
         it("should classify factories as Factory", function()
             local def = { isFactory = true, isBuilder = true, customParams = {} }
             assert.equal(TransferEnums.UnitType.Factory, Categories.classifyUnitDef(def))
@@ -104,6 +111,22 @@ describe("unit_sharing_categories #categories", function()
 
         it("should return false for non-builders", function()
             assert.is_false(Categories.isConstructorDef({ customParams = { unitgroup = "weapon" } }))
+        end)
+    end)
+
+    describe("isCombatGroupBuilderDef", function()
+        it("should return true for the listed fast T2 engineers", function()
+            for _, name in ipairs({ "corfast", "armfark", "armconsul" }) do
+                assert.is_true(Categories.isCombatGroupBuilderDef({ name = name, isBuilder = true }))
+            end
+        end)
+
+        it("should return false for other builders", function()
+            assert.is_false(Categories.isCombatGroupBuilderDef({ name = "armck", isBuilder = true }))
+        end)
+
+        it("should return false when name is absent", function()
+            assert.is_false(Categories.isCombatGroupBuilderDef({ isBuilder = true }))
         end)
     end)
 

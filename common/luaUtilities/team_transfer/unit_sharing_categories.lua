@@ -2,6 +2,16 @@ local TransferEnums = VFS.Include("common/luaUtilities/team_transfer/transfer_en
 
 local sharing = {}
 
+---Fast/mobile T2 engineers that share with Combat rather than Constructor.
+---They are cheap to mass-produce and trivially "tossed around", so grouping
+---them with builders lets certain tech trees be favoured (and skews spam) when
+---construction units are shared separately from combat units.
+local combatGroupBuilders = {
+	corfast = true,   -- Twitcher
+	armfark = true,   -- Butler
+	armconsul = true, -- Consul
+}
+
 ---Classify a unit definition by type
 ---Each unit def resolves to exactly 1 category
 ---@param unitDef table Unit definition from UnitDefs
@@ -12,7 +22,11 @@ function sharing.classifyUnitDef(unitDef)
 	end
 
 	-- Transports share with combat units; armed ones already match isCombatUnitDef.
-	if sharing.isCombatUnitDef(unitDef) or sharing.isTransportDef(unitDef) then
+	-- Fast T2 engineers (see combatGroupBuilders) are folded in here too, ahead of
+	-- the constructor check, so they share alongside the commander/combat group.
+	if sharing.isCombatUnitDef(unitDef)
+		or sharing.isTransportDef(unitDef)
+		or sharing.isCombatGroupBuilderDef(unitDef) then
 		return TransferEnums.UnitType.Combat
 	end
 
@@ -47,6 +61,13 @@ end
 function sharing.isTransportDef(unitDef)
 	return unitDef.canFly == true
 		and unitDef.transportCapacity ~= nil and unitDef.transportCapacity > 0
+end
+
+---Fast/mobile T2 engineers explicitly grouped with Combat for sharing.
+---@param unitDef table
+---@return boolean
+function sharing.isCombatGroupBuilderDef(unitDef)
+	return unitDef.name ~= nil and combatGroupBuilders[unitDef.name] == true
 end
 
 ---Mobile constructors and nano/con turrets (any tech). Factories are excluded.
